@@ -814,7 +814,12 @@ const plan =
     });
 
   } catch (error) {
-    console.error("Paystack webhook error:", error.message);
+  console.error("Paystack webhook error:", {
+  message: error.message,
+  status: error.response?.status,
+  response: error.response?.data,
+  url: error.config?.url,
+});
 
     if (eventKey) {
       await markWebhookFailed(eventKey, error.message);
