@@ -4,6 +4,32 @@ const crypto = require("crypto");
 const supabase = require("../config/supabase");
 
 // --------------------------------------------------
+// FORWARD PAYSTACK EVENTS TO BRINLO
+// --------------------------------------------------
+
+const forwardWebhookToBrinlo = async (req) => {
+  const brinloWebhookUrl =
+    process.env.BRINLO_PAYSTACK_WEBHOOK_URL;
+
+  if (!brinloWebhookUrl) {
+    throw new Error("BRINLO webhook URL is not configured.");
+  }
+
+  await axios.post(
+    brinloWebhookUrl,
+    req.rawBody,
+    {
+      headers: {
+        "Content-Type": "application/json",
+        "x-paystack-signature":
+          req.headers["x-paystack-signature"],
+      },
+      timeout: 15000,
+    }
+  );
+};
+
+// --------------------------------------------------
 // INITIALIZE PAYMENT
 // --------------------------------------------------
 
@@ -473,6 +499,10 @@ const paystackWebhookController = async (req, res) => {
       });
     }
 
+    // Forward the verified Paystack event to BRINLO.
+// If forwarding fails, return an error so Paystack can retry.
+await forwardWebhookToBrinlo(req);
+
     // Create a stable key so duplicate deliveries are recognised.
     const eventIdentifier =
   data.id ||
@@ -525,15 +555,23 @@ if (eventType === "charge.success") {
     throw new Error("Charge event was not successful.");
   }
 
-  const amount = Number(data.amount);
-  const currency = data.currency;
+ const amount = Number(data.amount);
+const currency = data.currency;
 
-  const plan =
-    amount === 500000
-      ? "pro"
-      : amount === 1200000
-        ? "business"
-        : null;
+// Ignore payments belonging to other products, such as BRINLO.
+if (![500000, 1200000].includes(amount)) {
+  await markWebhookProcessed(eventKey);
+
+  return res.status(200).json({
+    success: true,
+    message: "Payment belongs to another product. Ignored.",
+  });
+}
+
+const plan =
+  amount === 500000
+    ? "pro"
+    : "business";
 
   const customerCode = data.customer?.customer_code;
 
@@ -608,16 +646,27 @@ else if (eventType === "subscription.create") {
     data.subscription_code ||
     data.subscription?.subscription_code;
 
-  const planCode =
-    data.plan?.plan_code ||
-    data.plan_code;
+ const planCode =
+  data.plan?.plan_code ||
+  data.plan_code;
 
-  const plan =
-    planCode === process.env.PAYSTACK_PRO_PLAN_CODE
-      ? "pro"
-      : planCode === process.env.PAYSTACK_BUSINESS_PLAN_CODE
-        ? "business"
-        : null;
+// Ignore subscription plans that do not belong to Weblivo.
+if (
+  planCode !== process.env.PAYSTACK_PRO_PLAN_CODE &&
+  planCode !== process.env.PAYSTACK_BUSINESS_PLAN_CODE
+) {
+  await markWebhookProcessed(eventKey);
+
+  return res.status(200).json({
+    success: true,
+    message: "Subscription belongs to another product. Ignored.",
+  });
+}
+
+const plan =
+  planCode === process.env.PAYSTACK_PRO_PLAN_CODE
+    ? "pro"
+    : "business";
 
   if (!customerCode || !subscriptionCode || !plan) {
     throw new Error(
@@ -670,20 +719,19 @@ else if (eventType === "subscription.create") {
         customerCode
       );
 
-      if (billing) {
-        const { error } = await supabase
-          .from("user_billing")
-          .update({
-            subscription_status: "attention",
-            updated_at: new Date().toISOString(),
-          })
-          .eq("user_id", billing.user_id);
+     if (billing) {
+  const { error } = await supabase
+    .from("user_billing")
+    .update({
+      subscription_status: "attention",
+      updated_at: new Date().toISOString(),
+    })
+    .eq("user_id", billing.user_id);
 
-        if (error) throw error;
-      } else {
-        throw new Error("Billing account for failed invoice was not found.");
-      }
-    }
+  if (error) throw error;
+} else {
+  console.log("Failed invoice belongs to another product. Ignored.");
+}}
 
     // ----------------------------------------------
     // SUBSCRIPTION WILL NOT RENEW
@@ -750,9 +798,11 @@ else if (eventType === "subscription.create") {
           .eq("user_id", billing.user_id);
 
         if (error) throw error;
-      } else {
-        throw new Error("Subscription account could not be found.");
-      }
+   } else {
+  console.log(
+    "Disabled subscription belongs to another product. Ignored."
+  );
+}
     }
 
     // Other event types are recorded without changing billing.
