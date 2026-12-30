@@ -6,6 +6,7 @@ const ALLOWED_SECTION_TYPES = [
   "features",
   "testimonials",
   "gallery",
+  "booking",
   "contact",
   "footer",
 ];

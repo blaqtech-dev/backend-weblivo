@@ -96,33 +96,22 @@ const createBooking = async (req, res) => {
   return sendError(res, 404, "This website is not available for bookings.");
 }
 
-const businessType = String(
-  project.site_data?.business_type || ""
-).toLowerCase();
 
-const bookingBusinessTypes = [
-  "salon",
-  "beauty",
-  "photography",
-  "consulting",
-  "tutoring",
-  "education",
-  "spa",
-  "fitness",
-  "healthcare",
-];
+// Confirm that the website owner has kept the booking section.
+const websiteSections = project.site_data?.generated?.sections;
 
-const bookingEnabled = bookingBusinessTypes.some((type) =>
-  businessType.includes(type)
-);
+const bookingEnabled =
+  Array.isArray(websiteSections) &&
+  websiteSections.some((section) => section.type === "booking");
 
 if (!bookingEnabled) {
   return sendError(
     res,
     403,
-    "Appointment bookings are not enabled for this website."
+    "Appointment booking is not enabled for this website."
   );
 }
+
 
     const { data: booking, error: bookingError } = await supabase
       .from("bookings")

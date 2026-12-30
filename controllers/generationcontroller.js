@@ -102,9 +102,47 @@ const generateWebsiteController = async (req, res) => {
     // Preserve existing project information.
     const heroImage = getHeroImage(project.site_data.business_type);
 
+// Ensure every generated website has a booking section.
+const sectionsWithBooking = [...websiteData.sections];
+
+const hasBookingSection = sectionsWithBooking.some(
+  (section) => section.type === "booking"
+);
+
+if (!hasBookingSection) {
+  const bookingSection = {
+    type: "booking",
+    heading: "Book an Appointment",
+    subheading:
+      "Choose your preferred service, date and time. We'll get back to you to confirm your booking.",
+    content: "",
+    layout: "centered",
+    items: [],
+  };
+
+  // Place booking before contact and footer.
+  const contactIndex = sectionsWithBooking.findIndex(
+    (section) => section.type === "contact"
+  );
+
+  const footerIndex = sectionsWithBooking.findIndex(
+    (section) => section.type === "footer"
+  );
+
+  const insertIndex =
+    contactIndex !== -1
+      ? contactIndex
+      : footerIndex !== -1
+        ? footerIndex
+        : sectionsWithBooking.length;
+
+  sectionsWithBooking.splice(insertIndex, 0, bookingSection);
+}
+
+// Preserve existing hero image behaviour.
 const updatedWebsiteData = {
   ...websiteData,
-  sections: websiteData.sections.map((section) => {
+  sections: sectionsWithBooking.map((section) => {
     if (section.type === "hero" && !section.image?.url) {
       return {
         ...section,
