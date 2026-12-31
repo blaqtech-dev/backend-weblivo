@@ -82,7 +82,7 @@ const createBooking = async (req, res) => {
     // Confirm that the website exists and is published.
  const { data: project, error: projectError } = await supabase
   .from("projects")
-  .select("id, status, site_data")
+ .select("id, user_id, status, site_data")
   .eq("id", projectId)
   .eq("status", "published")
   .maybeSingle();
@@ -132,6 +132,25 @@ if (!bookingEnabled) {
       console.error("Booking creation error:", bookingError.message);
       return sendError(res, 500, "Your booking could not be submitted.");
     }
+
+    // CREATE NOTIFICATION FOR WEBSITE OWNER
+const { error: notificationError } = await supabase
+  .from("notifications")
+  .insert({
+    user_id: project.user_id,
+    project_id: projectId,
+    type: "booking",
+    title: "New appointment booking",
+    message: `${customerName.trim()} requested ${serviceName.trim()} on ${bookingDate} at ${bookingTime}.`,
+    reference_id: booking.id,
+  });
+
+if (notificationError) {
+  console.error(
+    "Booking notification error:",
+    notificationError.message
+  );
+}
 
     return res.status(201).json({
       success: true,

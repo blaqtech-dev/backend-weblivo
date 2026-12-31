@@ -102,7 +102,7 @@ const createEnquiry = async (req, res) => {
     // VERIFY THAT THE WEBSITE EXISTS AND IS PUBLISHED.
     const { data: project, error: projectError } = await supabase
       .from("projects")
-      .select("id, status")
+      .select("id, user_id, status")
       .eq("id", projectId)
       .eq("status", "published")
       .maybeSingle();
@@ -154,6 +154,25 @@ const createEnquiry = async (req, res) => {
         "Your enquiry could not be submitted."
       );
     }
+
+    // CREATE NOTIFICATION FOR WEBSITE OWNER
+const { error: notificationError } = await supabase
+  .from("notifications")
+  .insert({
+    user_id: project.user_id,
+    project_id: projectId,
+    type: "enquiry",
+    title: "New customer enquiry",
+    message: `${customerName.trim()} sent you a new enquiry: ${enquirySubject}.`,
+    reference_id: enquiry.id,
+  });
+
+if (notificationError) {
+  console.error(
+    "Enquiry notification error:",
+    notificationError.message
+  );
+}
 
     return res.status(201).json({
       success: true,
